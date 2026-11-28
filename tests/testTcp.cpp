@@ -41,21 +41,24 @@ void server(const string &service)
     mobs::TcpAccept tcpAccept;
     if (tcpAccept.initService(service) < 0)
       THROW("Service not started");
-    cerr << "WAITING" << endl;
+    cerr << "SERVER WAITING" << endl;
     mobs::tcpstream xstream(tcpAccept);
+    xstream.setTimeout(500);
     xstream.exceptions(std::iostream::failbit | std::iostream::badbit);
     cerr <<  "Remote: " << xstream.getRemoteHost() << " " << xstream.getRemoteIp() << endl;
     string received;
-    while (true) {
-      getline(xstream, received);
-      cerr << "RCV: " << received << endl;
-      if (received == "Ping")
-        xstream << "Pong" << endl;
-    }
-
+    getline(xstream, received);
+    cerr << "RCV: " << received << endl;
+    if (received == "Ping")
+      xstream << "Pong" << endl;
+    xstream.exceptions(std::iostream::goodbit); // Damit EOF keine Exception wirft
+    char c;
+    while (not xstream.get(c).eof()) {}
+    xstream.close();
+    cerr << "SERVER DONE" << endl;
   }
-  catch(...) {
-    std::cerr << "Exception in tcpAccept service" << std::endl;
+  catch(exception &e) {
+    std::cerr << "Exception in tcpAccept service " << e.what() << std::endl;
   }
 }
 
@@ -66,7 +69,7 @@ protected:
 
   void SetUp() override {
     t1 = std::unique_ptr<std::thread>(new std::thread(server, std::ref(service)));
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));    // Kurze Synchronisation, bis der Kindprozess bereit ist
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));    // Kurze Synchronisation, bis der stream bereit ist
   }
 
   void TearDown() override {
@@ -79,6 +82,7 @@ protected:
 TEST_F(TcpTest, SendAndReceiveMessage) {
 
   mobs::tcpstream stream("localhost", "12345");
+  stream.setTimeout(500);
   ASSERT_FALSE(stream.eof());
   ASSERT_FALSE(stream.bad());
   stream << "Ping" << endl; // immer endl oder flush da gepufferter stream
@@ -86,6 +90,7 @@ TEST_F(TcpTest, SendAndReceiveMessage) {
   getline(stream, received);
   EXPECT_EQ("Pong", received);
   EXPECT_NO_THROW(stream.shutdown());
+  EXPECT_NO_THROW(stream.close());
 
 
 }

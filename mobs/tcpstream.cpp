@@ -24,13 +24,12 @@
 
 #include <array>
 #include <mutex>
-#include <sys/types.h>
 #ifdef __MINGW32__
 #define MSG_DONTWAIT 0
-#warning MSG_DONTWAIT
 #include <windows.h>
 #include <ws2tcpip.h>
 #else
+#include <sys/types.h>
 #include <netdb.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -40,10 +39,17 @@
 #include <unistd.h>
 #include <cstring>
 
-static std::string hostIp(const struct sockaddr &sa, socklen_t len)
+#ifdef _WIN32
+#define SLT size_t
+#else
+#define SLT socklen_t
+#endif
+static std::string hostIp(const struct sockaddr &sa, SLT len)
+
 {
   char host[NI_MAXHOST];
-  int ret = getnameinfo(&sa, len, host, sizeof(host), nullptr, 0, NI_NUMERICHOST);
+  // ReSharper disable once CppRedundantCastExpression
+  int ret = getnameinfo(&sa, static_cast<socklen_t>(len), host, sizeof(host), nullptr, 0, NI_NUMERICHOST);
   if (ret != 0)
   {
     LOG(LM_ERROR, "getnameinfo liefert " << ret);
@@ -52,10 +58,11 @@ static std::string hostIp(const struct sockaddr &sa, socklen_t len)
   return host;
 }
 
-static std::string hostName(const struct sockaddr &sa, socklen_t len)
+static std::string hostName(const struct sockaddr &sa, SLT len)
 {
   char host[NI_MAXHOST];
-  int ret = getnameinfo(&sa, len, host, sizeof(host), nullptr, 0, NI_NOFQDN);
+  // ReSharper disable once CppRedundantCastExpression
+  int ret = getnameinfo(&sa, static_cast<socklen_t>(len), host, sizeof(host), nullptr, 0, NI_NOFQDN);
   if (ret != 0)
   {
     LOG(LM_ERROR, "getnameinfo liefert " << ret);
@@ -109,7 +116,8 @@ socketHandle TcpAccept::initService(const std::string &service) {
 #endif
     int tries = 3;
     for (int i = 1; ; i++) {
-      if (bind(fd, p->ai_addr, p->ai_addrlen) == SOCKET_ERROR)
+      // ReSharper disable once CppRedundantCastExpression
+      if (bind(fd, p->ai_addr, static_cast<socklen_t>(p->ai_addrlen)) == SOCKET_ERROR)
       {
         LOG(LM_ERROR, "Fehler bei bind: " <<  strerror(errno) << " " << errno);
         if (errno == EADDRINUSE and i < tries)
@@ -123,12 +131,12 @@ socketHandle TcpAccept::initService(const std::string &service) {
       break;
     }
     if (fd != invalidSocket) {
-      LOG(LM_DEBUG, "CONNECTED " << hostIp(*p->ai_addr, p->ai_addrlen));
+      //LOG(LM_DEBUG, "CONNECTED " << hostIp(*p->ai_addr, p->ai_addrlen));
       break;
     }
   }
   freeaddrinfo(servinfo);
-  if (fd < 0) {
+  if (fd == invalidSocket) {
     return invalidSocket;
   }
 
@@ -140,17 +148,17 @@ socketHandle TcpAccept::initService(const std::string &service) {
 }
 
 
-socketHandle TcpAccept::acceptConnection(struct sockaddr &addr, size_t &len) const {
+socketHandle TcpAccept::acceptConnection(struct sockaddr &addr, socklen_t &len) const {
   static std::mutex mutex;
   std::lock_guard<std::mutex> guard(mutex);
 
-  socklen_t addrLen = socklen_t(len);
-  LOG(LM_DEBUG, "Accepting " << fd);
-  int fdneu = ::accept(fd, &addr, &addrLen);
+  auto addrLen = len;
+  //LOG(LM_DEBUG, "Accepting " << fd);
+  socketHandle fdneu = ::accept(fd, &addr, &addrLen);
   len = addrLen;
-  LOG(LM_DEBUG, "Accept " << fdneu);
+  //LOG(LM_DEBUG, "Accept " << fdneu);
   if (fdneu != invalidSocket) {
-    LOG(LM_DEBUG, "accept: from Host: " << hostIp(addr, addrLen));
+    //LOG(LM_DEBUG, "accept: from Host: " << hostIp(addr, addrLen));
   }
   else
     LOG(LM_ERROR, "accept failed " << errno << " " << strerror(errno));
@@ -170,22 +178,24 @@ public:
     std::stringstream error;
     hints.ai_family = PF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
-    if (auto error = getaddrinfo(host.c_str(), service.c_str(), &hints, &res0)) {
-      LOG(LM_ERROR, "getaddrinfo: " << gai_strerror(error));
+    if (auto err = getaddrinfo(host.c_str(), service.c_str(), &hints, &res0)) {
+      LOG(LM_ERROR, "getaddrinfo: " << gai_strerror(err));
       return;
     }
     fd = invalidSocket;
     for (res = res0; res; res = res->ai_next) {
       LOG(LM_DEBUG, "TRY " << hostIp(*res->ai_addr, res->ai_addrlen));
-      (sockaddr &)remoteAddr = *res->ai_addr;
-      addrLen = res->ai_addrlen;
+      reinterpret_cast<sockaddr &>(remoteAddr) = *res->ai_addr;
+      // ReSharper disable once CppRedundantCastExpression
+      addrLen = static_cast<socklen_t>(res->ai_addrlen);
       if ((fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol)) == invalidSocket) {
         LOG(LM_ERROR, "socket failed " << errno);
         continue;
       }
       if (timeout >= 0)
         setTimeout(timeout);
-      if (::connect(fd, res->ai_addr, res->ai_addrlen) == SOCKET_ERROR) {
+      // ReSharper disable once CppRedundantCastExpression
+      if (::connect(fd, res->ai_addr, static_cast<socklen_t>(res->ai_addrlen)) == SOCKET_ERROR) {
 #ifdef __MINGW32__
         if (errno == WSAECONNREFUSED)
 #else
@@ -213,8 +223,13 @@ public:
   std::streamsize readBuf(bool nowait) {
     if (fd == invalidSocket or bad)
       return 0;
+#ifdef _WIN32
+    // Socket in den Non-Blocking-Modus versetzen
+    u_long mode = nowait ? 1:0; // 1 = Non-Blocking, 0 = Blocking
+    ioctlsocket(fd, FIONBIO, &mode);
+#endif
     //LOG(LM_DEBUG, "TcpBuffer::underflow " << (nowait ? "NOWAIT":"WAIT"));
-    auto res = recv(fd, rdBuf.data(), int(rdBuf.size()), MSG_NOSIGNAL | (nowait? MSG_DONTWAIT: 0)); // immer < INT_MAX
+    auto res = recv(fd, rdBuf.data(), static_cast<int>(rdBuf.size()), MSG_NOSIGNAL | (nowait? MSG_DONTWAIT: 0));  // NOLINT(*-branch-clone)
     //LOG(LM_DEBUG, "TcpBuffer::underflow Done " << res << "/" << rdBuf.size());
     if (res < 0) {
       if (not nowait or errno != EAGAIN) {
@@ -252,20 +267,20 @@ public:
   }
 
   std::string getRemoteHost() const {
-    return hostName((sockaddr &)remoteAddr, socklen_t(addrLen));
+    return hostName((sockaddr &)remoteAddr, addrLen);
   }
 
   std::string getRemoteIp() const {
-    return hostIp((sockaddr &)remoteAddr, socklen_t(addrLen));
+    return hostIp((sockaddr &)remoteAddr, addrLen);
   }
 
   bool setTOS(int tos) const {
 #ifdef __MINGW32__
-#define SOCK_CAST (const char *)
+  #define SOCK_CAST(x) reinterpret_cast<const char*>(x)
 #else
-#define SOCK_CAST
+  #define SOCK_CAST(x) x
 #endif
-    if (setsockopt(fd, IPPROTO_IP, IP_TOS, SOCK_CAST &tos, sizeof(tos)) < 0) {
+    if (setsockopt(fd, IPPROTO_IP, IP_TOS, SOCK_CAST(&tos), sizeof(tos)) < 0) {
       LOG(LM_ERROR, "setTOS IP_TOS " << strerror(errno));
       return false;
     }
@@ -277,12 +292,12 @@ public:
     if (fd != invalidSocket)
     {
       struct timeval timeout_tv {milliseconds / 1000, (milliseconds % 1000) * 1000 };
-      if (setsockopt (fd, SOL_SOCKET, SO_SNDTIMEO, SOCK_CAST &timeout_tv, sizeof timeout_tv) < 0)
+      if (setsockopt (fd, SOL_SOCKET, SO_SNDTIMEO, SOCK_CAST(&timeout_tv), sizeof timeout_tv) < 0)
       {
         LOG(LM_ERROR, "setTOS SO_SNDTIMEO " << strerror(errno));
         return false;
       }
-      if (setsockopt (fd, SOL_SOCKET, SO_RCVTIMEO, SOCK_CAST &timeout_tv, sizeof timeout_tv) < 0)
+      if (setsockopt (fd, SOL_SOCKET, SO_RCVTIMEO, SOCK_CAST(&timeout_tv), sizeof timeout_tv) < 0)
       {
         LOG(LM_ERROR, "setTOS SO_RCVTIMEO " << strerror(errno));
         return false;
@@ -299,7 +314,7 @@ public:
   std::streamsize rdPos = 0;
   std::streamsize wrPos = 0;
   sockaddr_storage remoteAddr{};
-  size_t addrLen = sizeof(remoteAddr);
+  socklen_t addrLen = sizeof(remoteAddr);
   int timeout = -1;
 };
 
@@ -309,7 +324,7 @@ TcpStBuf::TcpStBuf() : Base() {
 
 TcpStBuf::TcpStBuf(TcpAccept &accept) {
   data = std::unique_ptr<TcpStBufData>(new TcpStBufData);
-  data->fd = accept.acceptConnection((sockaddr &)data->remoteAddr, data->addrLen);
+  data->fd = accept.acceptConnection(reinterpret_cast<sockaddr &>(data->remoteAddr), data->addrLen);
   if (data->fd == invalidSocket)
     data->bad = true;
   Base::setp(data->wrBuf.begin(), data->wrBuf.end());
@@ -444,6 +459,7 @@ void TcpStBuf::shutdown(std::ios_base::openmode which) {
     return;
   if ((which & std::ios_base::out) and not bad())
     pubsync();
+  // ReSharper disable once CppInitializedValueIsAlwaysRewritten
   int how = 0;
 #ifdef __MINGW32__
 #define SHUT_RDWR SD_BOTH

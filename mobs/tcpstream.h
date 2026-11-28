@@ -29,17 +29,20 @@
 
 #include <iostream>
 #include<memory>
-#ifdef __MINGW32__
+#ifdef _WIN32
 // für poll muss _WIN32_WINNT >= 0x0601 sein entspricht Win 7
 #undef _WIN32_WINNT
 #define _WIN32_WINNT  0x0601
 #include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <sys/socket.h>
 #endif
 
 struct sockaddr;
 namespace mobs {
 
-#ifdef __MINGW32__
+#ifdef _WIN32
 class WinSock {
 private:
   WinSock();
@@ -72,7 +75,7 @@ public:
   socketHandle initService(const std::string &service);
 
 private:
-  socketHandle acceptConnection(struct sockaddr &sa, size_t &len) const;
+  socketHandle acceptConnection(struct sockaddr &sa, socklen_t &len) const;
   socketHandle fd = invalidSocket;
 };
 

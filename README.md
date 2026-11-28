@@ -486,6 +486,9 @@ Zusätzlich existiert eine tcpstream Klasse, um eine Kommunikation über TCP-Soc
   std::wistream x2in(&streambufI);
 ~~~~~~~~~~
 
+Alle streambuffer können auch im non-blocking Mode verwendet werden.
+Dazu liefert in_avail() (shownamyc()) abweichend zum Standard einen Rückgabewert 0, wenn der nächste Aufruf blockieren würde und -1 nur im Zustand eof() oder bad().
+
 ## Objektverwaltung NamedPool
 Über ein extra Modul können beliebige Objekte in einen Pool abgelegt werden. Der Zugriff erfolgt nur
 über den Objekt-Namen.
