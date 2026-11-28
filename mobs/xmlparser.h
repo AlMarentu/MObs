@@ -447,6 +447,12 @@ Bei einem \c wifstream wird anhand des BOM das Charset automatisch angepasst  (U
 Ohne BOM wird nativ \c ISO-8859-1 angenommen.  Über  <?xml ... encoding="UTF-8"  kann auch auf \c UTF-8 umgeschaltet werden.
  
 Im Fehlerfall werden exceptions geworfen.
+
+Für den non-blocking Modus gilt folgende Sonderregel, die die darunterliegenden Streams bei in_avail liefern müssen:
+* >0 es kann die angegeben Anzahl an Zeichen gelesen werden, ohne zu blockieren
+*  0 der nächste Aufruf würde blockieren
+*  -1 der Stream ist im eof- oder bad-Status
+*
 \code
 concept XmlParserW {
 XmlParserW(std::wistream &input);
@@ -460,12 +466,14 @@ void Value(const std::wstring &value);
 void StartTag(const std::string &ns, const std::string &element);
 void EndTag(const std::string &ns, const std::string &element, bool emptyElement, bool noAttributes);
 void ProcessingInstruction(const std::string &element, const std::string &attribut, const std::wstring &value);
+
 };
 \endcode
 */
 
 class XmlParserW  {
-  typedef std::char_traits<wchar_t> Traits;
+  using Traits = std::char_traits<wchar_t>;
+  using stringType = std::basic_string<wchar_t>;
 public:
   /** Konstruktor der XML-Parser Basisklasse für std::wstring
    
@@ -485,7 +493,7 @@ public:
   std::string info(std::streamoff &pos) const {
     pos = istr.tellg();
 //    std::cerr << "CUR = " << Traits::to_char_type(curr) << " " << pos << std::endl;
-    std::wstring w;
+    stringType w;
     Traits::int_type c;
     w += Traits::to_char_type(curr);
     for (int i = 0; i < 50; i++) {
@@ -650,10 +658,16 @@ public:
           continue;
         }
         if (Traits::not_eof(curr) and Traits::to_char_type(curr) != '<') {
-          if (try64)
+          if (try64) {
             base64.put(Traits::to_char_type(curr));
-          else
+            if (base64.size() > maxElementSize)
+              THROW("Element too large");
+          }
+          else {
             buffer += Traits::to_char_type(curr);
+            if (buffer.length() > maxElementSize)
+              THROW("Element too large");
+          }
           curr = get();
           continue;
         }
@@ -663,9 +677,9 @@ public:
       if (not Traits::eq_int_type(curr, '<'))  // Hauptschleife verlassen
       {
         //LOG(LM_DEBUG, "READY "  << mobs::to_string(buffer));
-        saved += buffer;
-        if (saved.size() > maxElementSize)
+        if (saved.length() + buffer.length() > maxElementSize)
           throw std::runtime_error(u8"Element too large");
+        saved += buffer;
         break;
       }
       if (nonblocking and not checkGT())
@@ -674,9 +688,9 @@ public:
         return true;
       }
       decode(buffer);
-      saved += buffer;
-      if (saved.size() > maxElementSize)
+      if (saved.length() + buffer.length() > maxElementSize)
         throw std::runtime_error(u8"Element too large");
+      saved += buffer;
       eat('<');
 
       if (peek() == '/')
@@ -755,9 +769,9 @@ public:
           }
           else {
             buffer.resize(buffer.length() -2);
-            saved += buffer;
-            if (saved.size() > maxElementSize)
+            if (saved.length() + buffer.length() > maxElementSize)
               throw std::runtime_error(u8"Element too large");
+            saved += buffer;
           }
           base64.clear();
           buffer.clear();
@@ -774,7 +788,7 @@ public:
           eatWS();
           buffer.clear();
           parse2Char(' ');
-          std::wstring ent = buffer;
+          auto ent = buffer;
           skipWs();
           wchar_t c = peek();
           if (c == '"')
@@ -784,7 +798,7 @@ public:
           buffer.clear();
           parse2Char(c);
           decode(buffer, true); // nur CharRef dekodieren, keine EntityRef
-          std::wstring val = buffer;
+          auto val = buffer;
           //LOG(LM_DEBUG, "ENTITY " << mobs::to_string(ent) << " " << mobs::to_string(val));
           if (not ent.empty())
             entities[ent] = val;
@@ -823,7 +837,7 @@ public:
           parse2GT();
           decode(buffer);
           std::string a = to_string(buffer);
-          std::wstring v;
+          stringType v;
           if (peek() == '=')
           {
             eat('=');
@@ -1077,7 +1091,7 @@ private:
     while (Traits::not_eof(curr) and Traits::to_char_type(curr) != c) {
       if (try64) {
         base64.put(Traits::to_char_type(curr));
-        if (base64data.size() > maxElementSize)
+        if (base64.size() > maxElementSize)
           THROW("Element too large");
       }  else {
         buffer += Traits::to_char_type(curr);
@@ -1137,7 +1151,7 @@ private:
     if (not saved.empty())
     {
       size_t p = saved.find_first_not_of(L" \n\r\t");
-      if (p != std::wstring::npos) {
+      if (p != stringType::npos) {
         LOG(LM_ERROR, "unexpected char in white space WS=" << mobs::to_string(saved));
         THROW(u8"unexpected char in white space");
       }
@@ -1146,12 +1160,16 @@ private:
   };
   void eat(Traits::char_type c) {
     buffer += Traits::to_char_type(curr);
+    if (buffer.length() > maxElementSize)
+      THROW("Element too large");
     if (not Traits::eq_int_type(Traits::to_int_type(c), curr))
       THROW(u8"Expected " << mobs::to_string(c) << " got " << mobs::to_string(Traits::to_char_type(curr)));
     curr = get();
   };
   void eat() {
     buffer += Traits::to_char_type(curr);
+    if (buffer.length() > maxElementSize)
+      THROW("Element too large");
     curr = get();
   };
   void eatWS() { // mindestens 1 WS entfernen
@@ -1225,8 +1243,8 @@ private:
         pos = buf.find(';', posS);
         if (pos < posE and pos < posS + 16) // Token &xxxx; gefunden
         {
-          std::wstring tok = std::wstring(&buf[posS], pos-posS);
-          std::wstring s = (entity and tok[0] != L'#') ? L"" : fromEntity(tok);
+          auto tok = std::wstring(&buf[posS], pos-posS);
+          auto s = (entity and tok[0] != L'#') ? L"" : fromEntity(tok);
           if (not s.empty())
           {
             result += s;

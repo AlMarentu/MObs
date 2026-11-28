@@ -1,7 +1,7 @@
 // Bibliothek zur einfachen Verwendung serialisierbarer C++-Objekte
 // für Datenspeicherung und Transport
 //
-// Copyright 2020 Matthias Lautner
+// Copyright 2026 Matthias Lautner
 //
 // This is part of MObs https://github.com/AlMarentu/MObs.git
 //
@@ -105,7 +105,7 @@ public:
     bool expectKey = true;
     bool expectEnd = false;
     char expectDelimiter = ' '; // ' '..Key-Elemet
-    for (;pos1 < buffer.length();)
+    while (pos1 < buffer.length())
     {
       switch (peek())
       {
@@ -120,6 +120,8 @@ public:
           if (expectDelimiter != ' ' or ( not tags.empty() and expectKey))
             throw std::runtime_error(u8"unexpected '{'");
           tags.push('[');
+          if (tags.size() > 10000)
+            throw std::runtime_error(u8"stack limit");
           StartArray();
           expectKey = false;
           expectEnd = true;
@@ -130,6 +132,8 @@ public:
           if (expectDelimiter != ' ' or ( not tags.empty() and expectKey))
             throw std::runtime_error(u8"unexpected '{'");
           tags.push('{');
+          if (tags.size() > 10000)
+            throw std::runtime_error(u8"stack limit");
           StartObject();
           expectKey = true;
           expectEnd = true;
@@ -210,6 +214,8 @@ public:
                 default:
                   element += peek();
               }
+              if (element.length() > maxElementSize)
+                throw std::runtime_error(u8"element size to big");
             }
           }
           eat();
@@ -263,6 +269,8 @@ public:
               case '0' ... '9':
               case 'a' ... 'z':
                 element += peek();
+                if (element.length() > maxElementSize)
+                  throw std::runtime_error(u8"element size to big");
                 eat();
                 continue;
             }
@@ -293,7 +301,9 @@ public:
     if (not expectEnd)
       throw std::runtime_error(u8"missing element");
   };
-  
+
+  size_t maxElementSize = 256 * 1024 * 1024; ///< Maximale Größe eines Elementes, default: 256MB
+
   private:
 
   void parse2QUOT() {
