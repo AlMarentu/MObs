@@ -826,22 +826,22 @@ void ObjectBase::insertFindMap(std::multimap<std::string, MobsObjMemberInfo> &fi
     if (m.mem) {
       std::string ns = m.mem->getNameSpace(cth.exportXmlWithNS());
       std::string na = prefix + m.mem->getElementName();
-      LOG(LM_INFO, "Mem: " << vtos(pVec) << " -> " << ns << ":" << na);
+      //LOG(LM_INFO, "Mem: " << vtos(pVec) << " -> " << ns << ":" << na);
       findMap.emplace(toLower(na), MobsObjMemberInfo(ns, na, pVec, m.mem->m_altName == Unset, true));
       if (m.mem->m_altName != Unset) {
         std::string alt = prefix + obj->getConf(m.mem->m_altName);
-        LOG(LM_INFO, "Mem2: " << vtos(pVec) << " -> " << alt);
+        //LOG(LM_INFO, "Mem2: " << vtos(pVec) << " -> " << alt);
         if (alt != na)
           findMap.emplace(toLower(alt), MobsObjMemberInfo(ns, alt, pVec, true, false));
       }
     } else if (m.vec) {
       std::string ns = m.vec->getNameSpace(cth.exportXmlWithNS());
       std::string na = prefix + m.vec->getElementName();
-      LOG(LM_INFO, "Vec: " << vtos(pVec) << " -> " << ns << ":" << na);
+      //LOG(LM_INFO, "Vec: " << vtos(pVec) << " -> " << ns << ":" << na);
       findMap.emplace(toLower(na), MobsObjMemberInfo(ns, na, pVec, m.vec->m_altName == Unset, true));
       if (m.vec->m_altName != Unset) {
         std::string alt = prefix + obj->getConf(m.vec->m_altName);
-        LOG(LM_INFO, "Vec2: " << vtos(pVec) << " -> " << alt);
+        //LOG(LM_INFO, "Vec2: " << vtos(pVec) << " -> " << alt);
         if (alt != na)
           findMap.emplace(toLower(alt), MobsObjMemberInfo(ns, alt, pVec, true, false));
       }
@@ -853,16 +853,16 @@ void ObjectBase::insertFindMap(std::multimap<std::string, MobsObjMemberInfo> &fi
         auto p = m.obj->getParentObject();
         if (pf and p)
           pfx = p->getConf(pf);
-        LOG(LM_INFO, "EMBEDDED " << m.obj->getElementName() << " " << pfx);
+        //LOG(LM_INFO, "EMBEDDED " << m.obj->getElementName() << " " << pfx);
         insertFindMap(findMap, m.obj, pVec, pfx);
       } else {
         std::string ns = m.obj->getNameSpace(cth.exportXmlWithNS());
         std::string na = prefix + m.obj->getElementName();
-        LOG(LM_INFO, "Obj: " << vtos(pVec) << " -> " << ns << ":" << na);
+        //LOG(LM_INFO, "Obj: " << vtos(pVec) << " -> " << ns << ":" << na);
         findMap.emplace(toLower(na), MobsObjMemberInfo(ns, na, pVec, m.obj->m_altName == Unset, true));
         if (m.obj->m_altName != Unset) {
         std::string alt = prefix + obj->getConf(m.obj->m_altName);
-          LOG(LM_INFO, "Obj2: " << vtos(pVec) << " -> " << alt);
+          //LOG(LM_INFO, "Obj2: " << vtos(pVec) << " -> " << alt);
           if (alt != na)
             findMap.emplace(toLower(alt), MobsObjMemberInfo(ns, alt, pVec, true, false));
         }
@@ -879,7 +879,7 @@ void ObjectBase::rebuildFindMap() {
 }
 
 void ObjectBase::firstInit() {
-  LOG(LM_INFO, "First Init " << getObjectName());
+  //LOG(LM_INFO, "First Init " << getObjectName());
   rebuildFindMap();
 }
 
