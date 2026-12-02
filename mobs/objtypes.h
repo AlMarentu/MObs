@@ -46,6 +46,9 @@ typedef unsigned int u_int;
 typedef unsigned long u_long;
 #endif
 
+using u_char = unsigned char;
+using u_int = unsigned int;
+
 
 /** \file objtypes.h
  \brief Definitionen von Konvertierungsroutinen von und nach std::string */
@@ -132,10 +135,122 @@ namespace mobs {
 
 /** \brief String-Konvertierung
  *
- * @param val Wert in utf8
+ * @param t Wert als string in UTF-8
+ * @return Wert als u32string
+ * @throws std::runtime_error falls illegale UTF-8-Folgen im String enthalten sind
+ */
+std::u32string to_u32string(const std::string &t);
+/** \brief String-Konvertierung
+ *
+ * @param t Wert als u21string
+ * @return Wert als string
+ */
+std::string to_string(const std::u32string &t);
+/** \brief String-Konvertierung
+ *
+ * @param t Wert in u16string
+ * @return Wert als u32string
+ * @throws std::runtime_error falls illegale UTF-16-Folgen im String enthalten sind
+ */
+std::u32string to_u32string(const std::u16string& t);
+/** \brief String-Konvertierung
+ *
+ * @param t Wert in u32string
+ * @return Wert als u16string
+ */
+std::u16string to_u16string(const std::u32string& t);
+/** \brief String-Konvertierung
+ *
+ * @param t Wert als string in UTF-8
+ * @return Wert als u16string
+ * @throws std::runtime_error falls illegale UTF-8-Folgen im String enthalten sind
+ */
+inline std::u16string to_u16string(const std::string& t) { return to_u16string(to_u32string(t)); };
+/** \brief String-Konvertierung
+ *
+ * @param t Wert als u16string
+ * @return Wert als u16string
+* @throws std::runtime_error falls illegale UTF-16-Folgen im String enthalten sind
+ */
+inline std::string to_string(const std::u16string& t) { return to_string(to_u32string(t)); };
+/** \brief String-Konvertierung
+ *
+ * @param t Wert in string
+ * @return Wert als wstring
+ */
+inline std::wstring to_wstring(const std::string& t) {
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
+  auto s = to_u32string(t);
+#else
+  auto s = to_u16string(t);
+#endif
+  return std::wstring(s.begin(), s.end());
+};
+/** \brief String-Konvertierung
+ *
+ * @param t Wert in wstring
+ * @return Wert als string
+ */
+inline std::string to_string(const std::wstring& t) {
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
+  auto s = std::u32string(t.begin(), t.end());
+#else
+  auto s = std::u16string(t.begin(), t.end());
+#endif
+  return to_string(s);
+};
+/** \brief String-Konvertierung
+ *
+ * @param t Wert in u32string
+ * @return Wert als wstring
+ */
+inline std::wstring to_wstring(const std::u32string& t) {
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
+  return std::wstring(t.begin(), t.end());
+#else
+  auto s = to_u16string(t);
+  return std::wstring(s.begin(), s.end());
+#endif
+};
+/** \brief String-Konvertierung
+ *
+ * @param t Wert in wstring
  * @return Wert als u32string
  */
-std::u32string to_u32string(std::string val);
+inline std::u32string to_u32string(const std::wstring& t) {
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
+  return std::u32string(t.begin(), t.end());
+#else
+  auto s = std::u16string(t.begin(), t.end());
+  return to_u32string(s);
+#endif
+};
+/** \brief String-Konvertierung
+ *
+ * @param t Wert in u16string
+ * @return Wert als wstring
+ */
+inline std::wstring to_wstring(const std::u16string& t) {
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
+  auto s = to_u32string(t);
+  return std::wstring(s.begin(), s.end());
+#else
+  return std::wstring(t.begin(), t.end());
+#endif
+};
+/** \brief String-Konvertierung
+ *
+ * @param t Wert in wstring
+ * @return Wert als u32string
+ */
+inline std::u16string to_u16string(const std::wstring& t) {
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
+  auto s = std::u32string(t.begin(), t.end());
+  return to_u16string(s);
+#else
+  return std::u16string(t.begin(), t.end());
+#endif
+};
 
 /** \brief String in Anführungszeichen (") setzen mit escaping
  *
@@ -157,7 +272,7 @@ std::string to_squote(const std::string &s);
 /** \brief String in Anführungszeichen (") setzen mit escaping für JSON (nach RFC 8259)
  *
  * es werden alle Zeichen escaped, die in JSON nach RFC 8259 escaped werden müssen
- * Dies beinhaltet auch die Zeichen \b, \f, \n, \r, \t, \v  und \uXXXX für X < 0x20
+ * Dies beinhaltet auch die Zeichen \\b, \\f, \n, \r, \t, \v  und \uXXXX für X < 0x20
  * @param s in UTF8
  * @return quoted string in Anführungszeichen
  */
@@ -170,18 +285,6 @@ std::string to_quoteJson(const std::string &s);
 /// @param t Wert
 /// @return Wert als std::string
 inline std::string to_string(const std::string &t) { return t; }
-/// \brief Konvertierung nach std::string
-/// @param t Wert
-/// @return Wert als std::string
-std::string to_string(std::u32string t);
-/// \brief Konvertierung nach std::string
-/// @param t Wert
-/// @return Wert als std::string
-std::string to_string(std::u16string t);
-/// \brief Konvertierung nach std::string
-/// @param t Wert
-/// @return Wert als std::string
-std::string to_string(std::wstring t);
 /// \brief Konvertierung nach std::string
 /// @param t Wert
 /// @return Wert als std::string
@@ -275,18 +378,6 @@ std::string to_string(long double t);
 
 
 
-/// \brief Konvertierung nach std::wstring
-/// @param t Wert
-/// @return Wert als std::wstring
-std::wstring to_wstring(const std::string &t);
-/// \brief Konvertierung nach std::wstring
-/// @param t Wert
-/// @return Wert als std::wstring
-std::wstring to_wstring(const std::u32string &t);
-/// \brief Konvertierung nach std::wstring
-/// @param t Wert
-/// @return Wert als std::wstring
-std::wstring to_wstring(const std::u16string &t);
 /// \brief Konvertierung nach std::wstring
 /// @param t Wert
 /// @return Wert als std::wstring
@@ -385,6 +476,106 @@ std::wstring to_wstring(long double t);
 std::string to_string(const std::vector<u_char> &buf);
 
 
+
+
+
+inline std::u32string to_u32string(const std::u32string &t) { return t; }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(char32_t t) { if (t == 0) return {}; if (t > 0x10FFFF) return U"\uFFFD";  return std::u32string() + t; }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(wchar_t t) {
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
+  return to_u32string(static_cast<char32_t>(t));
+#else
+  return to_u32string(static_cast<char32_t>(static_cast<char16_t>(t)));
+#endif
+}
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(signed char t) { return to_u32string((static_cast<char32_t>(static_cast<unsigned char>(t)))); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(unsigned char t) { return to_u32string(static_cast<wchar_t>(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(char t) { return to_u32string((static_cast<char32_t>(static_cast<unsigned char>(t)))); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(char16_t t) { return to_u32string(static_cast<char32_t>(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(int t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(short int t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(long int t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(long long int t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(unsigned int t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(unsigned short int t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(unsigned long int t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(unsigned long long int t) { return to_u32string(std::to_wstring(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(bool t) { return t ? U"true":U"false"; }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(const char *t) { return to_u32string(std::string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(const wchar_t *t) { return to_u32string(std::wstring(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(const char16_t *t) { return to_u32string(std::u16string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(const char32_t *t) { return std::u32string(t); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(float t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(double t) { return to_u32string(std::to_string(t)); }
+/// \brief Konvertierung nach std::u32string
+/// @param t Wert
+/// @return Wert als std::u32string
+inline std::u32string to_u32string(long double t) { return to_u32string(std::to_string(t)); }
+
+
 //template <typename T>
 /// String-Konvertierung
 /// @param t Wert in utf8
@@ -441,6 +632,20 @@ template <> inline bool wstring2x(const std::wstring &wstr, std::wstring &t) { t
 template <> bool wstring2x(const std::wstring &wstr, std::u32string &t);
 /// \private
 template <> bool wstring2x(const std::wstring &wstr, std::u16string &t);
+
+template <typename T>
+/// \brief Konvertierung von std::wstring
+/// @param ustr Konvertierter Wert
+/// @param t Wert
+/// @return true, wenn fehlerfrei
+inline bool u32string2x(const std::u32string &ustr, T &t) {std::stringstream s; s.str(mobs::to_string(ustr)); s >> t; return s.eof() and not s.bad() and not s.fail(); }
+/// \private
+template <> bool u32string2x(const std::u32string &ustr, std::string &t);
+/// \private
+template <> bool u32string2x(const std::u32string &ustr, std::u16string &t);
+/// \private
+template <> inline bool u32string2x(const std::u32string &ustr, std::u32string &t) { t = ustr; return true; };
+
 
 // ist typename ein Character-Typ
 template <typename T>
@@ -914,10 +1119,14 @@ public:
   static bool c_string2x(const std::string &str, T &t, const ConvFromStrHint &) { return mobs::string2x(str, t); }
   /// liest eine Variable aus einem \c std::wstring
   static bool c_wstring2x(const std::wstring &wstr, T &t, const ConvFromStrHint &cth) { return c_string2x(mobs::to_string(wstr), t, cth); }
+  /// liest eine Variable aus einem \c std::wstring
+  static bool c_u32string2x(const std::u32string &ustr, T &t, const ConvFromStrHint &cth) { return c_string2x(mobs::to_string(ustr), t, cth); }
   /// Wandelt eine Variable in einen \c std::string um
   static std::string c_to_string(const T &t, const ConvToStrHint &) { return to_string(t); };
   /// Wandelt eine Variable in einen \c std::wstring um
   static std::wstring c_to_wstring(const T &t, const ConvToStrHint &) { return to_wstring(t); };
+  /// Wandelt eine Variable in einen \c std::u32string um
+  static std::u32string c_to_u32string(const T &t, const ConvToStrHint &) { return to_u32string(t); };
 //  static inline bool c_blob_ref(const T &t, const char *&ptr, size_t &sz) { return false; }
   /// Angabe, ob die Ausgabe als Text erfolgt (quoting, escaping nötig)
   static bool c_is_chartype(const ConvToStrHint &) { return mobschar(T()); }
@@ -946,9 +1155,13 @@ public:
   /// \private
   static bool c_wstring2x(const std::wstring &wstr, bool &t, const ConvFromStrHint &cth) { return c_string2x(mobs::to_string(wstr), t, cth); }
   /// \private
+  static bool c_u32string2x(const std::u32string &ustr, bool &t, const ConvFromStrHint &cth) { return c_string2x(mobs::to_string(ustr), t, cth); }
+  /// \private
   static std::string c_to_string(const bool &t, const ConvToStrHint &) { return to_string(t); };
   /// \private
   static std::wstring c_to_wstring(const bool &t, const ConvToStrHint &) { return to_wstring(t); };
+  /// \private
+  static std::u32string c_to_u32string(const bool &t, const ConvToStrHint &) { return to_u32string(t); };
   /// \private
   static bool c_is_chartype(const ConvToStrHint &) { return false; }
   /// \private
@@ -968,9 +1181,13 @@ public:
   /// \private
   static  bool c_wstring2x(const std::wstring &wstr, float &t, const ConvFromStrHint &cth);
   /// \private
+  static  bool c_u32string2x(const std::u32string &wstr, float &t, const ConvFromStrHint &cth);
+  /// \private
   static std::string c_to_string(const float &t, const ConvToStrHint &) { return to_string(t); };
   /// \private
   static std::wstring c_to_wstring(const float &t, const ConvToStrHint &) { return to_wstring(t); };
+  /// \private
+  static std::u32string c_to_u32string(const float &t, const ConvToStrHint &) { return to_u32string(t); };
   /// \private
   static bool c_is_chartype(const ConvToStrHint &) { return false; }
   /// \private
@@ -990,9 +1207,13 @@ public:
   /// \private
   static bool c_wstring2x(const std::wstring &wstr, double &t, const ConvFromStrHint &cth);
   /// \private
+  static bool c_wu32tring2x(const std::u32string &ustr, double &t, const ConvFromStrHint &cth);
+  /// \private
   static std::string c_to_string(const double &t, const ConvToStrHint &) { return to_string(t); };
   /// \private
   static std::wstring c_to_wstring(const double &t, const ConvToStrHint &) { return to_wstring(t); };
+  /// \private
+  static std::u32string c_to_u32string(const double &t, const ConvToStrHint &) { return to_u32string(t); };
   /// \private
   static bool c_is_chartype(const ConvToStrHint &) { return false; }
   /// \private
@@ -1011,9 +1232,13 @@ public:
   /// \private
   static bool c_wstring2x(const std::wstring &wstr, std::vector<u_char> &t, const ConvFromStrHint &);
   /// \private
+  static bool c_u32string2x(const std::u32string &ustr, std::vector<u_char> &t, const ConvFromStrHint &);
+  /// \private
   static std::string c_to_string(const std::vector<u_char> &t, const ConvToStrHint &);
   /// \private
   static std::wstring c_to_wstring(const std::vector<u_char> &t, const ConvToStrHint &);
+  /// \private
+  static std::u32string c_to_u32string(const std::vector<u_char> &t, const ConvToStrHint &);
   /// \private
   static bool c_is_blob() { return true; }
   /// \private
@@ -1031,9 +1256,13 @@ public:
   /// \private
   static bool c_wstring2x(const std::wstring &wstr, T &t, const ConvFromStrHint &) { int i; if (not mobs::wstring2x(wstr, i)) return false; t = T(i); return true; }
   /// \private
+  static bool c_u32string2x(const std::u32string &ustr, T &t, const ConvFromStrHint &) { int i; if (not mobs::u32string2x(ustr, i)) return false; t = T(i); return true; }
+  /// \private
   static std::string c_to_string(const T &t, const ConvToStrHint &) { return std::to_string(int(t)); }
   /// \private
-  static std::wstring c_to_wstring(const T &t, const ConvToStrHint &) { return std::to_wstring(int(t)); };
+  static std::wstring c_to_wstring(const T &t, const ConvToStrHint &) { return std::to_wstring(int(t)); }
+  /// \private
+  static std::u32string c_to_u32string(const T &t, const ConvToStrHint &) { return to_u32string(std::to_string(int(t))); }
   /// \private
   static bool c_is_chartype(const ConvToStrHint &) { return false; }
   /// \private

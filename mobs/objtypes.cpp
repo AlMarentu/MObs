@@ -35,15 +35,146 @@ using namespace std;
 
 namespace mobs {
 
-std::wstring to_wstring(const std::string &val) {
-  std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> c;
-  return c.from_bytes(val);
+
+std::u32string to_u32string(const std::string &t) {
+  std::u32string result;
+  result.reserve(t.size()); // Optimierung gegen häufige Reallokationen
+
+  size_t i = 0;
+  while (i < t.size()) {
+    auto c = static_cast<uint8_t>(t[i]);
+    char32_t codepoint{};
+    size_t extra_bytes{};
+
+    if (c <= 0x7F) {
+      codepoint = c;
+      extra_bytes = 0;
+    } else if ((c & 0xE0) == 0xC0) {
+      codepoint = c & 0x1F;
+      extra_bytes = 1;
+    } else if ((c & 0xF0) == 0xE0) {
+      codepoint = c & 0x0F;
+      extra_bytes = 2;
+    } else if ((c & 0xF8) == 0xF0) {
+      codepoint = c & 0x07;
+      extra_bytes = 3;
+    } else {
+      throw std::runtime_error("Ungültiges UTF-8 Startbyte");
+    }
+
+    if (i + extra_bytes >= t.size()) {
+      throw std::runtime_error("Unvollständige UTF-8 Sequenz");
+    }
+
+    for (size_t j = 1; j <= extra_bytes; ++j) {
+      auto next = static_cast<uint8_t>(t[i + j]);
+      if ((next & 0xC0) != 0x80) {
+        throw std::runtime_error("Ungültiges UTF-8 Folgebyte");
+      }
+      codepoint = (codepoint << 6) | (next & 0x3F);
+    }
+
+    result.push_back(codepoint);
+    i += 1 + extra_bytes;
+  }
+
+  return result;
 }
 
-std::u32string to_u32string(std::string val) {
-  std::wstring_convert<std::codecvt_utf8<char32_t>,char32_t> c;
-  return c.from_bytes(val);
+std::string to_string(const std::u32string& t) {
+  std::string result;
+  result.reserve(t.size()); // Mindestgröße reservieren
+
+  for (char32_t cp : t) {
+    // Ungültige Unicode-Codepoints abfangen
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+      throw std::runtime_error("Ungültiger Unicode-Codepoint in UTF-32");
+    }
+
+    if (cp <= 0x7F) {
+      // 1-Byte-Sequenz (ASCII)
+      result.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FF) {
+      // 2-Byte-Sequenz
+      result.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+      result.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+      // 3-Byte-Sequenz
+      result.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+      result.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+      result.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+      // 4-Byte-Sequenz (z. B. Emojis)
+      result.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+      result.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+      result.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+      result.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+  }
+
+  return result;
 }
+
+std::u32string to_u32string(const std::u16string &t) {
+  std::u32string result;
+  result.reserve(t.size());
+
+  for (size_t i = 0; i < t.size(); ++i) {
+    char16_t c = t[i];
+
+    // Prüfen auf High-Surrogate (0xD800 bis 0xDBFF)
+    if (c >= 0xD800 && c <= 0xDBFF) {
+      if (i + 1 >= t.size()) {
+        throw std::runtime_error("Unvollständiges UTF-16 Surrogate-Paar am String-Ende");
+      }
+      char16_t low = t[++i];
+      if (low < 0xDC00 || low > 0xDFFF) {
+        throw std::runtime_error("Ungültiger Low-Surrogate nach High-Surrogate");
+      }
+      // Codepoint aus High- und Low-Surrogate berechnen
+      char32_t codepoint = 0x10000 + (((static_cast<char32_t>(c) - 0xD800) << 10) | (static_cast<char32_t>(low) - 0xDC00));
+      result.push_back(codepoint);
+    }
+    // Einzeln stehender Low-Surrogate ist ungültig
+    else if (c >= 0xDC00 && c <= 0xDFFF) {
+      throw std::runtime_error("Isolierter UTF-16 Low-Surrogate gefunden");
+    }
+    // Normales BMP-Zeichen (direkte 1:1-Übernahme)
+    else {
+      result.push_back(static_cast<char32_t>(c));
+    }
+  }
+
+  return result;
+}
+
+std::u16string to_u16string(const std::u32string& t) {
+  std::u16string result;
+  result.reserve(t.size());
+
+  for (char32_t cp : t) {
+    // Ungültige Unicode-Codepoints abfangen (über Maximum oder reservierter Surrogate-Bereich)
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+      throw std::runtime_error("Ungültiger Unicode-Codepoint in UTF-32");
+    }
+
+    // Normales BMP-Zeichen (passt direkt in ein char16_t)
+    if (cp <= 0xFFFF) {
+      result.push_back(static_cast<char16_t>(cp));
+    }
+    // Zeichen außerhalb der BMP -> in High- und Low-Surrogate aufteilen
+    else {
+      cp -= 0x10000;
+      auto high = static_cast<char16_t>((cp >> 10) + 0xD800);
+      auto low  = static_cast<char16_t>((cp & 0x3FF) + 0xDC00);
+      result.push_back(high);
+      result.push_back(low);
+    }
+  }
+
+  return result;
+}
+
 
 // alle möglichen Escapes in JSON (nach RFC 8259)
 std::string to_quoteJson(const std::string &s) {
@@ -207,55 +338,79 @@ bool string2x(const std::string &str, bool &t) {
 
 template<>
 bool string2x(const std::string &str, u32string &t) {
-  std::wstring_convert<std::codecvt_utf8<char32_t>,char32_t> c;
-  t = c.from_bytes(str);
-  return true;
+  try {
+    t = to_u32string(str);
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
 template<>
 bool string2x(const std::string &str, u16string &t) {
-  std::wstring_convert<std::codecvt_utf8<char16_t>,char16_t> c;
-  t = c.from_bytes(str);
-  return true;
+  try {
+    t = to_u16string(str);
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
 template<>
 bool string2x(const std::string &str, wstring &t) {
-  std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> c;
-  t = c.from_bytes(str);
-  return true;
+  try {
+    t = to_wstring(str);
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
 
 template <>
 /// \private
 bool wstring2x(const std::wstring &wstr, std::u32string &t) {
-  std::copy(wstr.cbegin(), wstr.cend(), back_inserter(t));
-  return true;
+  try {
+    t = to_u32string(wstr);
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
 template <>
 /// \private
 bool wstring2x(const std::wstring &wstr, std::u16string &t) {
-  std::copy(wstr.cbegin(), wstr.cend(), back_inserter(t));
-  return true;
+  try {
+    t = to_u16string(wstr);
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
-
-std::string to_string(std::u32string t) {
-  std::wstring_convert<std::codecvt_utf8<char32_t>,char32_t> c;
-  return c.to_bytes(t);
+template <>
+/// \private
+bool u32string2x(const std::u32string &ustr, std::string &t) {
+  try {
+    t = to_string(ustr);
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
-std::string to_string(std::u16string t) {
-  std::wstring_convert<std::codecvt_utf8<char16_t>,char16_t> c;
-  return c.to_bytes(t);
+template <>
+/// \private
+bool u32string2x(const std::u32string &ustr, std::u16string &t) {
+  try {
+    t = to_u16string(ustr);
+    return true;
+  } catch (...) {
+    return false;
+  }
 }
 
-std::string to_string(std::wstring t) {
-  std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> c;
-  return c.to_bytes(t);
-}
 
 std::string to_string(float t) {
   std::stringstream str;
@@ -293,26 +448,10 @@ std::wstring to_wstring(long double t) {
   return str.str();
 }
 
-std::wstring to_wstring(const std::u32string &t) {
-  wstring result;
-  std::transform(t.cbegin(), t.cend(), std::back_inserter(result),
-  [](const wchar_t c) { return (c < 0 or c > 0x10FFFF) ? L'\uFFFD' : c; });
-//  copy(t.cbegin(), t.cend(), back_inserter(result));
-  return result;
-}
-
-std::wstring to_wstring(const std::u16string &t) {
-  wstring result;
-  std::transform(t.cbegin(), t.cend(), std::back_inserter(result),
-  [](const char16_t c) -> wchar_t{ return (c < 0) ? L'\uFFFD' : c; });
-//  copy(t.cbegin(), t.cend(), back_inserter(result));
-  return result;
-}
-
 std::string to_string(const std::vector<u_char> &buf) {
   std::stringstream x;
   for (auto c:buf)
-    x << std::hex << std::setfill('0') << std::setw(2) << u_int(c);
+    x << std::hex << std::setfill('0') << std::setw(2) << static_cast<int8_t>(c);
   return x.str();
 }
 
@@ -505,14 +644,14 @@ void MobsMemberInfo::toGMTime(struct ::tm &ts) const {
   if (time < 0 and time >= -8488800000) { // ab 1.1.1701
     const int64_t f = 883612800; // 365,25*24*3600*28   28 Jahre wegen Wochentag und Schaltjahr
     //Problem bei 1700 1800 1900
-    int x = (f-1-time) / f;
+    int x = static_cast<int>((f-1-time) / f);
     yOfs = x * 28;
     if (time < -5359564800) // 1.3.1800
       time -= 86400;
     if (time < -2203891200) // 1.3.1900
         time -= 86400;
     time += x * f;
-    int y = 1970 - yOfs;
+    //int y = 1970 - yOfs;
   }
 #ifdef __MINGW32__
   gmtime_s(&ts, &time);
@@ -669,8 +808,16 @@ bool StrConv<float>::c_wstring2x(const std::wstring &wstr, float &t, const ConvF
   return c_string2x(mobs::to_string(wstr), t, cth);
 }
 
+bool StrConv<float>::c_u32string2x(const std::u32string &ustr, float &t, const ConvFromStrHint &cth) {
+  return c_string2x(mobs::to_string(ustr), t, cth);
+}
+
 bool StrConv<double>::c_wstring2x(const std::wstring &wstr, double &t, const ConvFromStrHint &cth) {
   return c_string2x(mobs::to_string(wstr), t, cth);
+}
+
+bool StrConv<double>::c_wu32tring2x(const std::u32string &ustr, double &t, const ConvFromStrHint &cth) {
+  return c_string2x(mobs::to_string(ustr), t, cth);
 }
 
 bool StrConv<double>::c_string2x(const std::string &str, double &t, const ConvFromStrHint &) {
