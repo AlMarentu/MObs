@@ -49,6 +49,7 @@ public:
   using int_type = Base::int_type;
 
   BlockIstBuf() : Base() {}
+  void setEof() { eof = true; }
   void addBuff(QByteArray &&move) {
     if (move.isEmpty())
       return;
@@ -75,6 +76,8 @@ protected:
         res += std::distance(Base::gptr(), Base::egptr());
       first = false;
     }
+    if (res == 0 and eof)
+      return -1;
     return res;
   }
 
@@ -83,6 +86,7 @@ protected:
 private:
   std::list<QByteArray> buffers;
   bool initialized = false;
+  bool eof = false;
 };
 
 BlockIstBuf::int_type BlockIstBuf::underflow() {
@@ -442,6 +446,7 @@ void MrpcClient::connected()
 void MrpcClient::disconnected()
 {
   LOG(LM_INFO, "disconnected " << data->befserverSession.server);
+  data->iBlkStr.setEof();
   if (data->state < MrpcClientData::Ready)
     emit requestDone(data->xr.session->server);
   if (data->state != MrpcClientData::Error)
