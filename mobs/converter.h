@@ -45,7 +45,7 @@ namespace mobs {
  */
 std::string timeOffsetToStr(long gmtoff);
 
-/** \brief Reduziert einen Text auf Suchtoken vo Großbuchstaben und Ziffern
+/** \brief Reduziert einen Text auf Suchtoken von Großbuchstaben und Ziffern
  *
  * Dabei wird mehrfaches Vorkommen von identischen Zeichen ebenfalls reduziert
  * Goethe -> GOTHE, Müller->MULER, 1223->123
@@ -54,10 +54,11 @@ std::string timeOffsetToStr(long gmtoff);
  * @param result Rückgabe Token
  * @return iterator Iterator nach einem Delimiter oder end
  */
-std::wstring::const_iterator to7Up(std::wstring::const_iterator begin, std::wstring::const_iterator end, std::string &result);
+std::u32string::const_iterator to7Up(std::u32string::const_iterator begin, std::u32string::const_iterator end,
+                                         std::string &result);
 
 /// Zugriff auf Umsetztabelle von to7Up
-wchar_t to_7up(wchar_t c);
+char to_7up(char32_t c);
 
 /** \brief wandelt einen Text in Kleinbuchstaben anhand der Locale der Rechners
  *
@@ -92,7 +93,8 @@ wchar_t to_iso_8859_9(wchar_t c);
 wchar_t to_iso_8859_15(wchar_t c);
 /// wandelt einen Unicode-zeichen in ein Windows-1252 Zeichen um; im Fehlerfall wird U+00bf INVERTED QUESTION MARK geliefert
 wchar_t to_windows_1252(wchar_t c);
-
+/// Wandelt nichts um
+inline wchar_t from_iso_8859_1(wchar_t c) { return c; }
 /// wandelt ein ISO8859-9 Zeichen in Unicode um
 wchar_t from_iso_8859_9(wchar_t c);
 /// wandelt ein ISO8859-15 Zeichen in Unicode um
@@ -286,7 +288,7 @@ public:
    * @param format
    * @return id der Formatangabe die hinzugefügt wurde
    */
-  int insertPattern(const std::wstring &regex, const std::wstring &format);
+  int insertPattern(const std::wstring &regex, const std::wstring &format) const;
 
   /** \brief Prüft beginnend bei der angegebenen Regel, nach einem weiteren Treffer
    *

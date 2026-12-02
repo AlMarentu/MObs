@@ -89,13 +89,13 @@ mobs::CryptBufNone::int_type mobs::CryptBufNone::underflow() {
 std::streamsize mobs::CryptBufNone::underflowWorker(bool nowait) {
   std::streamsize sz = std::distance(data->inputBuf.data(), data->inputStart);
   do {
-    auto maxFree = std::streamsize(data->inputBuf.size()) - sz;
+    auto maxFree = static_cast<std::streamsize>(data->inputBuf.size()) - sz;
     std::streamsize s = nowait ? canRead() : maxFree;
     if (s < 0 or s > maxFree)
       s = maxFree;
     if (nowait and s <= 0)
       break;
-    std::streamsize n = doRead((char *)data->inputStart, s);
+    std::streamsize n = doRead(data->inputStart, s);
     if (n == 0) {
       data->finished = true;
       break;

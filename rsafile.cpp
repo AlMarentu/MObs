@@ -10,6 +10,7 @@
 #include "mobs/csb.h"
 #include "mobs/aes.h"
 #include "mobs/rsa.h"
+#include "mobs/encdata.h"
 #include <fstream>
 #include <array>
 #include <converter.h>
@@ -68,11 +69,12 @@ public:
     delete obj;
     stop(); // optionaler Zwischenstop
   }
-  void Encrypt(const std::string &algorithm, const std::string &keyName, const std::string &cipher, mobs::CryptBufBase *&cryptBufp) override {
-    LOG(LM_INFO, "Encryption " << algorithm << " keyName " << keyName << " cipher " << cipher);
-    if (algorithm == "rsa-1_5" and keyName == "Det") {
+  void Encrypt(const std::string &algorithm, const mobs::ObjectBase *keyInfo, mobs::CryptBufBase *&cryptBufp) override {
+    auto kip = dynamic_cast<const mobs::KeyInfo*>(keyInfo);
+    LOG(LM_INFO, "Encryption " << algorithm << " key " << mobs::to_string(keyInfo));
+    if (algorithm == "rsa-1_5" and kip and kip->KeyName() == "Det") {
       vector<u_char> data;
-      mobs::from_string_base64(cipher, data);
+      mobs::from_string_base64(kip->CipherData.CipherValue(), data);
       cryptBufp = new mobs::CryptBufRsa("p2pr.pem", data, "222");
     }
   }

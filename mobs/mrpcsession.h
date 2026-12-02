@@ -30,6 +30,8 @@
 
 namespace mobs {
 
+using u_char = unsigned char;
+
 class MrpcSession {
 public:
   MrpcSession() = default;
@@ -57,7 +59,7 @@ public:
   std::string server; ///< hostname[:Port]; die Verwaltung erfolgt in der Client-Anwendung.
   std::vector<u_char> sessionKey{}; ///< session-Key; wird vom Mrpc verwaltet
   std::string keyName; ///< Name des session-Keys; wird im Server vom Mrpc verwaltet
-  u_int sessionId = 0; ///< session-Key; wird vom Mrpc verwaltet; im Server muss sie explizit im Login-Vorgang gesetzt werden
+  unsigned int sessionId = 0; ///< session-Key; wird vom Mrpc verwaltet; im Server muss sie explizit im Login-Vorgang gesetzt werden
   time_t last = 0; ///< letzte Verwendung; wird vom Mrpc verwaltet
   time_t generated = 0; ///< Erzeugung des Keys; wird vom Mrpc verwaltet
   std::string info; ///< Info über Login-Informationen im Server, enthält im Client die Cipher, die an den Server gesendet wurde

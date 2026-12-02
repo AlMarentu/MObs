@@ -220,6 +220,7 @@ public:
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, parp, sizeof(i));
   }
 
+  // Rückgabe: Anzahl der gelesenen Zeichen, setz bad im Fehlerfall
   std::streamsize readBuf(bool nowait) {
     if (fd == invalidSocket or bad)
       return 0;
@@ -397,6 +398,8 @@ std::streamsize TcpStBuf::showmanyc() {
   TRACE("");
   if (bad() or not is_open())
     return -1;
+  if (gptr() < egptr()) // Damit ein noch gefüllter Buffer nicht überschrieben wird. Hier sollte der Aufruf eigentlich nie erfolgen
+    return std::distance(gptr(), gptr());
   auto sz = data->readBuf(true);
   if (bad())
     return -1;

@@ -43,12 +43,13 @@ class CryptIstrBuf;
 class CryptBufBase : public std::basic_streambuf<char> {
   friend class CryptIstrBufData;
   friend class CryptOstrBufData;
-  friend class BinaryIstBuf;
+  friend class CryptIstrBuf;
+  friend class BinaryIstrBufData;
 public:
   using Base = std::basic_streambuf<char>; ///< Basis-Typ
-  using char_type = typename Base::char_type;  ///< Element-Typ
+  using char_type = char_type;  ///< Element-Typ
   using Traits = std::char_traits<char_type>; ///< Traits-Typ
-  using int_type = typename Base::int_type; ///< zugehöriger int-Typ
+  using int_type = int_type; ///< zugehöriger int-Typ
 
   CryptBufBase();
   /// \private
@@ -76,11 +77,6 @@ public:
    * @return Schlüssel in base64, falls vorhanden
    */
   virtual std::string getRecipientKeyBase64(size_t pos) const { return ""; }
-
-  /// \private
-  int_type overflow(int_type ch) override;
-  /// \private
-  int_type underflow() override;
 
   /// Ausgabe abschließen
   virtual void finalize();
@@ -129,6 +125,10 @@ public:
 
 protected:
   /// \private
+  int_type overflow(int_type ch) override;
+  /// \private
+  int_type underflow() override;
+  /// \private
   std::streamsize showmanyc() override;
   /// \private
   int sync() override;
@@ -155,15 +155,15 @@ protected:
 class CryptBufNull : public CryptBufBase {
 public:
   using Base = std::basic_streambuf<char>; ///< Basis-Typ
-  using char_type = typename Base::char_type;  ///< Element-Typ
+  using char_type = Base::char_type;  ///< Element-Typ
   using Traits = std::char_traits<char_type>; ///< Traits-Typ
-  using int_type = typename Base::int_type; ///< zugehöriger int-Typ
+  using int_type = Base::int_type; ///< zugehöriger int-Typ
 
   CryptBufNull() = default;
   ~CryptBufNull() override = default;;
   /// Bezeichnung des Algorithmus der Verschlüsselung
   std::string name() const override { return u8"null"; }
-
+protected:
   /// \private
   int_type overflow(int_type ch) override { return ch; };
   /// \private
@@ -197,9 +197,9 @@ class CryptIstrBuf : public std::basic_streambuf<wchar_t> {
   friend class BinaryIstBuf;
 public:
   using Base = std::basic_streambuf<wchar_t>; ///< Basis-Typ
-  using char_type = typename Base::char_type; ///< Element-Typ
+  using char_type = Base::char_type; ///< Element-Typ
   using Traits = std::char_traits<char_type>; ///< Traits-Typ
-  using int_type = typename Base::int_type; ///< zugehöriger int-Typ
+  using int_type = Base::int_type; ///< zugehöriger int-Typ
 
   /** \brief Konstruktor
    *
@@ -213,9 +213,6 @@ public:
   CryptIstrBuf &operator=(const CryptIstrBuf &) = delete;
   ~CryptIstrBuf() override;
 
-  /// \private
-  int_type underflow() override;
-
   /// Referenz auf internen istream
   std::istream &getIstream();
 
@@ -223,13 +220,16 @@ public:
   CryptBufBase *getCbb();
 
   /// Tauscht den verwendeten Crypt-Buffer aus
-  void swapBuffer(std::unique_ptr<CryptBufBase> &newBuffer);
+  void swapBuffer(std::unique_ptr<CryptBufBase> &newBuffer) const;
 
   /// Abfrage des Status
   bool bad() const;
 
 protected:
   std::streamsize showmanyc() override;
+
+  /// \private
+  int_type underflow() override;
 
 protected:
 //  pos_type seekpos(pos_type pos, std::ios_base::openmode which = std::ios_base::in | std::ios_base::out) override;
@@ -250,17 +250,17 @@ private:
 class Base64IstBuf : public std::basic_streambuf<char> {
 public:
   using Base = std::basic_streambuf<char>; ///< Basis-Typ
-  using char_type = typename Base::char_type;  ///< Element-Typ
+  using char_type = Base::char_type;  ///< Element-Typ
   using Traits = std::char_traits<char_type>; ///< Traits-Typ
-  using int_type = typename Base::int_type; ///< zugehöriger int-Typ
+  using int_type = Base::int_type; ///< zugehöriger int-Typ
 
   /// Konstruktor mit Übergabe des zu verarbeitenden wistream
   explicit Base64IstBuf(std::wistream &istr);
 
+protected:
   /// \private
   int_type underflow() override;
 
-protected:
   std::streamsize showmanyc() override;
 
 private:
@@ -286,19 +286,19 @@ class BinaryIstrBufData;
 class BinaryIstBuf : public std::basic_streambuf<char> {
 public:
   using Base = std::basic_streambuf<char>; ///< Basis-Typ
-  using char_type = typename Base::char_type;  ///< Element-Typ
+  using char_type = Base::char_type;  ///< Element-Typ
   using Traits = std::char_traits<char_type>; ///< Traits-Typ
-  using int_type = typename Base::int_type; ///< zugehöriger int-Typ
+  using int_type = Base::int_type; ///< zugehöriger int-Typ
 
   /// Konstruktor eines istream buffers, der aus einem CryptIstrBuf len (> 0) Bytes binäre Daten extrahiert
   BinaryIstBuf(CryptIstrBuf &ci, size_t len);
 
   ~BinaryIstBuf() override;
 
+protected:
   /// \private
   int_type underflow() override;
 
-protected:
   std::streamsize showmanyc() override;
 
 private:
@@ -320,9 +320,7 @@ class CryptOstrBufData;
 class CryptOstrBuf : public std::basic_streambuf<wchar_t> {
 public:
   using Base = std::basic_streambuf<wchar_t>; ///< Basis-Typ
-  using char_type = typename Base::char_type; ///< Element-Typ
   using Traits = std::char_traits<char_type>; ///< Traits-Typ
-  using int_type = typename Base::int_type; ///< zugehöriger int-Typ
 
   /** \brief Konstruktor
    *
@@ -334,8 +332,6 @@ public:
   CryptOstrBuf(const CryptOstrBuf &) = delete;
   CryptOstrBuf &operator=(const CryptOstrBuf &) = delete;
   ~CryptOstrBuf() override;
-  /// \private
-  int_type overflow(int_type ch) override;
 
   /// Zugriff auf internen ostream
   std::ostream &getOstream();
@@ -352,6 +348,8 @@ public:
   void swapBuffer(std::unique_ptr<CryptBufBase> &newBuffer);
 
 protected:
+  /// \private
+  int_type overflow(int_type ch) override;
   /// \private
   int sync() override;
 //  pos_type seekpos(pos_type pos, std::ios_base::openmode which = std::ios_base::in | std::ios_base::out) override;
@@ -390,7 +388,7 @@ std::basic_ostream<T> &operator<< (std::basic_ostream<T> &&s, const CryptBufBase
 #if 0
 /** \brief Stream-Buffer zur Basisklasse CryptBufBase als forward-device
  *
- * Eingabe und Ausgebe werden 1:1 durchgereicht. Kann verwendet werden um ein unverschlüsseltes Element zu erzeugen.
+ * Eingabe und Ausgabe werden 1:1 durchgereicht. Kann verwendet werden, um ein unverschlüsseltes Element zu erzeugen.
  */
 class CryptBufNone2 : public CryptBufBase {
 public:
@@ -404,12 +402,12 @@ public:
   /// Bezeichnung des Algorithmus der Verschlüsselung
   std::string name() const override { return u8"none"; }
 
+protected:
   /// \private
   int_type overflow(int_type ch) override;
   /// \private
   int_type underflow() override;
 
-protected:
   std::streamsize showmanyc() override;
 
 private:

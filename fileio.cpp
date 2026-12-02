@@ -10,6 +10,7 @@
 #include "mobs/csb.h"
 #include "mobs/aes.h"
 #include "mobs/rsa.h"
+#include "mobs/encdata.h"
 #include <fstream>
 #include <array>
 #include <converter.h>
@@ -29,6 +30,7 @@ public:
   MemVar(int, achsen, USENULL);
   MemVar(bool, antrieb);
 
+protected:
   void init() override { TRACE(""); };
 };
 
@@ -45,6 +47,7 @@ public:
   MemObj(Fahrzeug, zugmaschiene);
   MemVector(Fahrzeug, haenger);
 
+protected:
   void init() override { TRACE(""); };
 };
 ObjRegister(Gespann);
@@ -80,8 +83,9 @@ public:
     delete obj;
     stop(); // optionaler Zwischenstop
   }
-  void Encrypt(const std::string &algorithm, const std::string &keyName, const std::string &cipher, mobs::CryptBufBase *&cryptBufp) override {
-    LOG(LM_INFO, "Encryption " << algorithm << " keyName " << keyName << " cipher " << cipher);
+  void Encrypt(const std::string &algorithm, const mobs::ObjectBase *keyInfo, mobs::CryptBufBase *&cryptBufp) override {
+    auto kip = dynamic_cast<const mobs::KeyInfo*>(keyInfo);
+    LOG(LM_INFO, "Encryption " << algorithm << " key " << mobs::to_string(keyInfo));
     if (algorithm == "aes-256-cbc")
       cryptBufp = new mobs::CryptBufAes( "12345");
   }

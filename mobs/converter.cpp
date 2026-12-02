@@ -47,8 +47,8 @@ using namespace std;
 namespace mobs {
 
 
-static const wchar_t inval = L'\u00bf';            //       INVERTED QUESTION MARK
-static const wchar_t winval = L'\uFFFD';
+static constexpr wchar_t inval = L'\u00bf';            //       INVERTED QUESTION MARK
+static constexpr wchar_t winval = L'\uFFFD';
 
 wchar_t to_iso_8859_1(wchar_t c) {
   return (c < L'\u0000' or c > L'\u00ff') ? inval : c;
@@ -131,7 +131,6 @@ wchar_t to_windows_1252(wchar_t c) {
   }
 }
 
-inline wchar_t from_iso_8859_1(wchar_t c) { return c; }
 
 wchar_t from_iso_8859_9(wchar_t c) {
   switch (c) {
@@ -192,7 +191,7 @@ wchar_t from_windows_1252(wchar_t c) {
   }
 }
 
-static const char tab_7up[] =
+static constexpr char tab_7up[] =
         "         ,          "
         "            ,       "
         "    ,  ,0123456789,,"
@@ -224,11 +223,11 @@ static const char tab_7up[] =
         "OOYY      ACC      B";
 
 
-wchar_t to_7up(wchar_t c) {
+char to_7up(char32_t c){
   assert(sizeof(tab_7up) == 581); // überwacht versehentliches editieren
   if (c < 0 or c >= static_cast<size_t>(sizeof(tab_7up)))
     return L' ';
-  return tab_7up[static_cast<size_t>(c)]; // NOLINT(*-str34-c)
+  return tab_7up[static_cast<size_t>(c)];
 }
 
 codec_iso8859_1::result codec_iso8859_1::do_out(mbstate_t& state,
@@ -406,7 +405,7 @@ wchar_t to_base64(int i) {
   const wstring base64 = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   if (i < 0 or i > 63)
     return winval;
-  return base64[size_t(i)];
+  return base64[static_cast<size_t>(i)];
 }
 
 
@@ -438,18 +437,18 @@ wchar_t from_html_tag(const std::wstring &tok)
   return c;
 }
 
-std::wstring::const_iterator to7Up(std::wstring::const_iterator begin, std::wstring::const_iterator end, std::string &result) {
+u32string::const_iterator to7Up(u32string::const_iterator begin, u32string::const_iterator end, std::string &result) {
   char last = ' ';
-  for (; begin != end; begin++) {
+  for (; begin != end; ++begin) {
     char n = ' ';
 //    wchar_t x = *begin;
-    if (*begin >= 0 and static_cast<size_t>(*begin) < sizeof(tab_7up) -1)
+    if (static_cast<size_t>(*begin) < sizeof(tab_7up) -1)
       n = tab_7up[static_cast<size_t>(*begin)];
     switch (n) {
       case '\0' ... 0x1f:
         LOG(LM_ERROR, " EEEE " << to_string(*begin));
       case ',':
-        begin++;
+        ++begin;
         return begin;
       case ' ':
         last = ' ';
@@ -519,7 +518,7 @@ std::string toUpper(const string &tx) {
 void from_string_base64(const string &base64, vector<u_char> &v) {
   Base64Reader bd(v);
   for (auto c:base64)
-    bd.put(u_char(c));
+    bd.put(static_cast<u_char>(c));
   bd.done();
 }
 
@@ -604,6 +603,24 @@ bool StrConv<std::vector<u_char>>::c_wstring2x(const std::wstring &wstr, std::ve
   return true;
 }
 
+bool StrConv<vector<unsigned char>>::c_u32string2x(const std::u32string &ustr, std::vector<u_char> &t,
+  const ConvFromStrHint &) {
+  try {
+    Base64Reader r(t);
+    for (auto c:ustr) {
+      if (c > U'\U0000007F')
+        return false;
+      r.put(static_cast<wchar_t>(c));
+    }
+    r.done();
+  }
+  catch (exception &e) {
+    LOG(LM_INFO, "Error, in base64: " << e.what());
+    return false;
+  }
+  return true;
+}
+
 
 std::string StrConv<std::vector<u_char>>::c_to_string(const std::vector<u_char> &t, const ConvToStrHint &cts) {
   std::string u;
@@ -612,6 +629,12 @@ std::string StrConv<std::vector<u_char>>::c_to_string(const std::vector<u_char> 
 }
 std::wstring StrConv<std::vector<u_char>>::c_to_wstring(const std::vector<u_char> &t, const ConvToStrHint &cts) {
   std::wstring u;
+  copy_base64(t.cbegin(), t.cend(), std::back_inserter(u), cts.hasFeatureWithIndentation() ? "\n  ":"");
+  return u;
+}
+
+std::u32string StrConv<vector<unsigned char>>::c_to_u32string(const std::vector<u_char> &t, const ConvToStrHint &cts) {
+  std::u32string u;
   copy_base64(t.cbegin(), t.cend(), std::back_inserter(u), cts.hasFeatureWithIndentation() ? "\n  ":"");
   return u;
 }
@@ -693,7 +716,7 @@ StringFormatter::StringFormatter() {
 
 StringFormatter::~StringFormatter() = default;
 
-int StringFormatter::insertPattern(const wstring &regex, const wstring &format) {
+int StringFormatter::insertPattern(const wstring &regex, const wstring &format) const {
   data->rules.emplace_back(regex, format);
   return data->rules.size(); // NOLINT(*-narrowing-conversions)
 }
@@ -800,13 +823,13 @@ int StringFormatter::format(const wstring &input, wstring &result, int ruleBegin
             if (len and match[pos].str().length() > abs(len))
               THROW("string to long");
             if (len < 0)
-              result += wstring(size_t(-len - match[pos].str().length()), fill);
+              result += wstring(static_cast<size_t>(-len - match[pos].str().length()), fill);
             if (c == L'S')
               result += toUpper(match[pos].str());
             else
               result += match[pos].str();
             if (len > 0)
-              result += wstring(size_t(len - match[pos].str().length()), fill);
+              result += wstring(static_cast<size_t>(len - match[pos].str().length()), fill);
             pos = 0;
             cmd.clear();
             break;

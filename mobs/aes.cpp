@@ -221,26 +221,26 @@ int mobs::CryptBufAes::underflowWorker(bool nowait) {
   std::streamsize sz = std::distance(data->inputBuf.data(), data->inputStart);
   do
   {
-    auto maxFree = std::streamsize(data->inputBuf.size()) - EVP_MAX_BLOCK_LENGTH - sz;
+    auto maxFree = static_cast<std::streamsize>(data->inputBuf.size()) - EVP_MAX_BLOCK_LENGTH - sz;
     std::streamsize s = nowait ? canRead() : maxFree;
     if (s < 0 or s > maxFree)
       s = maxFree;
     if (nowait and s <= 0)
       break;
-    std::streamsize n = doRead((char *) data->inputStart, s);
+    std::streamsize n = doRead(reinterpret_cast<char *>(data->inputStart), s);
     if (n == 0) {
       data->finished = true;
       break;
     }
     data->inputStart += n;
     sz += n;
-  } while (sz < std::streamsize(data->inputBuf.size()) / 2); // Buffer wenigstens halb voll kriegen
+  } while (sz < static_cast<std::streamsize>(data->inputBuf.size()) / 2); // Buffer wenigstens halb voll kriegen
   {
     u_char *start = data->inputBuf.data();
     if (not data->ctx) {
 //        LOG(LM_INFO, "AES init");
       if (data->initIV) {
-        auto is = std::streamsize(iv_size());
+        auto is = static_cast<std::streamsize>(iv_size());
         if (sz < is) {
           if (nowait)
             return 0;
@@ -258,7 +258,7 @@ int mobs::CryptBufAes::underflowWorker(bool nowait) {
       else if (nowait and data->salted and sz < 16)
         return 0;
 
-      if (not(data->ctx = EVP_CIPHER_CTX_new()))
+      if (not ((data->ctx = EVP_CIPHER_CTX_new())))
         throw openssl_exception(LOGSTR("mobs::CryptBufAes"));
       if (1 != EVP_DecryptInit_ex(data->ctx, EVP_aes_256_cbc(), nullptr, data->key.data(), data->iv.data()))
         throw openssl_exception(LOGSTR(""));
@@ -300,7 +300,7 @@ void mobs::CryptBufAes::ctxInit() {
       openSalt();
       data->initAES();
     }
-    if (not (data->ctx = EVP_CIPHER_CTX_new()))
+    if (not ((data->ctx = EVP_CIPHER_CTX_new())))
       throw openssl_exception(LOGSTR("mobs::CryptBufAes"));
     if (1 != EVP_EncryptInit_ex(data->ctx, EVP_aes_256_cbc(), nullptr, data->key.data(), data->iv.data()))
       throw openssl_exception(LOGSTR("mobs::CryptBufAes"));
@@ -412,11 +412,11 @@ size_t mobs::CryptBufAes::key_size() {
 mobs::CryptBufAes::pos_type mobs::CryptBufAes::seekoff(off_type off, std::ios_base::seekdir dir, std::ios_base::openmode which) {
   //LOG(LM_INFO, "CryptBufAes::seekoff " << off << " " << dir << " " << which);
   if (dir != std::ios_base::cur or off != 0)
-    return pos_type(off_type(-1));
+    return {off_type(-1)};
   if (which & std::ios_base::out)
-    return pos_type(data->outPos - off_type(std::distance(Base::pbase(), Base::pptr())));
+    return pos_type(data->outPos - static_cast<off_type>(std::distance(Base::pbase(), Base::pptr())));
   if (which & std::ios_base::in)
-    return pos_type(data->inPos - off_type(std::distance(Base::gptr(), Base::egptr())));
+    return pos_type(data->inPos - static_cast<off_type>(std::distance(Base::gptr(), Base::egptr())));
   return pos_type(off_type(-1));
 }
 

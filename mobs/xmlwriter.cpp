@@ -77,7 +77,7 @@ public:
         lo = std::locale(buffer.getloc(), new std::codecvt_utf8<wchar_t, 0x10ffff, std::little_endian>);
         break;
       case XmlWriter::CS_utf16_be:
-        lo = std::locale(buffer.getloc(), new std::codecvt_utf16<wchar_t, 0x10ffff, codecvt_mode(0)>);
+        lo = std::locale(buffer.getloc(), new std::codecvt_utf16<wchar_t, 0x10ffff, static_cast<codecvt_mode>(0)>);
         break;
       case XmlWriter::CS_utf16_le:
         lo = std::locale(buffer.getloc(), new std::codecvt_utf16<wchar_t, 0x10ffff, std::little_endian>);
@@ -237,7 +237,9 @@ void XmlWriter::writeAttribute(const std::wstring &attribute, const std::wstring
       case '&': *data->wostr << L"&amp;"; break;
       case 0xD800 ... 0xDFFF:
       case 0xFFFE ... 0xFFFF:
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
       case 0x110000 ... 0x7FFFFFFF:
+#endif
       case 0 ... 0x1f: *data->wostr << L"&#x" << hex << static_cast<int>(c) << L';'; break;
       default: data->write(c);
     }
@@ -267,7 +269,9 @@ void XmlWriter::writeValue(const std::wstring &value) {
       case 0xa0: // "&NonBreakingSpace;"
       case 0xD800 ... 0xDFFF:
       case 0xFFFE ... 0xFFFF:
+#if !defined(__SIZEOF_WCHAR_T__) || __SIZEOF_WCHAR_T__ == 4
       case 0x110000 ... 0x7FFFFFFF:
+#endif
         *data->wostr << L"&#x" << hex << static_cast<int>(c) << L';';
         break;
       case ' ':
@@ -314,7 +318,7 @@ void XmlWriter::writeBase64(const u_char *value, uint64_t size) {
     lBreak = "\n";
     lBreak.resize((data->level * 2) +1, ' ');
   }
-  copy_base64(&value[0], &value[size], std::ostreambuf_iterator<wchar_t>(*data->wostr), lBreak);
+  copy_base64(value, value + size , std::ostreambuf_iterator<wchar_t>(*data->wostr), lBreak);
   *data->wostr << L"]]>";
   data->hasValue = true;
 }
@@ -391,19 +395,19 @@ string XmlWriter::getString() const
     case CS_iso8859_1: {
       const wstring &t = data->wstrBuff.str();
       std::transform(t.begin(), t.cend(), std::back_inserter(result),
-                     [](wchar_t c) -> char{ return u_char(to_iso_8859_1(c)); });
+                     [](wchar_t c) -> char{ return static_cast<char>(to_iso_8859_1(c)); });
       return result;
     }
     case CS_iso8859_9: {
       const wstring &t = data->wstrBuff.str();
       std::transform(t.begin(), t.cend(), std::back_inserter(result),
-                     [](wchar_t c) -> char{ return u_char(to_iso_8859_9(c)); });
+                     [](wchar_t c) -> char{ return static_cast<u_char>(to_iso_8859_9(c)); });
       return result;
     }
     case CS_iso8859_15: {
       const wstring &t = data->wstrBuff.str();
       std::transform(t.begin(), t.cend(), std::back_inserter(result),
-                     [](wchar_t c) -> char{ return u_char(to_iso_8859_15(c)); });
+                     [](wchar_t c) -> char{ return static_cast<u_char>(to_iso_8859_15(c)); });
       return result;
     }
     case CS_utf8_bom:

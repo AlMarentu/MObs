@@ -181,6 +181,8 @@ std::streamsize SocketStBuf::showmanyc() {
   TRACE("");
   if (bad() or not is_open())
     return -1;
+  if (gptr() < egptr()) // Damit ein noch gefüllter Buffer nicht überschrieben wird. Hier sollte der Aufruf eigentlich nie erfolgen
+    return std::distance(gptr(), gptr());
   auto sz = data->readBuf(true);
   if (bad())
     return -1;

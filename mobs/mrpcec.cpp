@@ -163,7 +163,7 @@ void MrpcEc::EncryptionFinished()
     state = connected;
   else if (state == connected and level() == 2) {
     state = attachmentLength > 0 ? attachment : readyRead;
-    LOG(LM_INFO, "EFS " << int(state));
+    LOG(LM_INFO, "EFS " << static_cast<int>(state));
   }
   // weiteres parsen anhalten
   stop();

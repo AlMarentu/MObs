@@ -121,7 +121,7 @@ bool CryptIstrBuf::bad() const {
   return false;
 }
 
-void CryptIstrBuf::swapBuffer(std::unique_ptr<CryptBufBase> &newBuffer) {
+void CryptIstrBuf::swapBuffer(std::unique_ptr<CryptBufBase> &newBuffer) const {
   //overflow(Traits::eof());
   CSBLOG(LM_DEBUG, "CryptIstrBuf::swapBuffer Buffer: " << std::distance(Base::pbase(), Base::pptr())
                                                        << " avail=" << data->cbb->in_avail());
@@ -268,11 +268,11 @@ void CryptIstrBuf::imbue(const std::locale &loc) {
     if (bp != bp2) {
       auto sz = std::distance(bp2, static_cast<const char *>(bp));
       LOG(LM_ERROR,
-          "CryptIstrBuf::imbue facet failed 2 chars = " << int(bp[0]) << ", " << int(bp[1]) << ", " << int(bp[2])
-                                                        << " Size " << std::distance(buf.data(), (char *) bp) << " != "
+          "CryptIstrBuf::imbue facet failed 2 chars = " << static_cast<int>(bp[0]) << ", " << static_cast<int>(bp[1]) << ", " << static_cast<int>(bp[2])
+            << " Size " << std::distance(buf.data(), (char *) bp) << " != "
                                                         << sz);
       if (bp2 != buf.data()) { // Rest merken
-        data->rest = std::unique_ptr<std::vector<char>>(new std::vector<char>((char *) bp2, bp));
+        data->rest = std::unique_ptr<std::vector<char>>(new std::vector<char>(const_cast<char *>(bp2), bp));
         CSBLOG(LM_DEBUG, "CryptIstrBuf saving " << data->rest->size() << " chars: "
                                                 << std::string(data->rest->data(), data->rest->size()));
       } else
@@ -282,7 +282,7 @@ void CryptIstrBuf::imbue(const std::locale &loc) {
            "locale change " << std::distance(Base::gptr(), Base::egptr()) << " -> " << std::distance(buf.data(), bp) << " -> "
                             << std::distance(data->buffer.data(), bit2));
     Base::setg(data->buffer.data(), data->buffer.data(), bit2);
-    data->pos += off_type(std::distance(Base::gptr(), Base::egptr()));
+    data->pos += static_cast<off_type>(std::distance(Base::gptr(), Base::egptr()));
     if (data->rest)
       return;
   }
@@ -301,7 +301,7 @@ void CryptIstrBuf::imbue(const std::locale &loc) {
     if (bp != buf.data() + sz) {
       LOG(LM_ERROR,
           "CryptIstrBuf::imbue facet failed chars = " << int(bp[0]) << ", " << int(bp[1]) << ", " << int(bp[2])
-                                                      << " Size " << std::distance(buf.data(), (char *) bp) << " != "
+                                                      << " Size " << std::distance(buf.data(), const_cast<char *>(bp)) << " != "
                                                       << sz);
       if (bp != buf.data()) { // Rest merken
         data->rest = std::unique_ptr<std::vector<char>>(
@@ -354,7 +354,7 @@ public:
   std::ostream &outStb;
   std::unique_ptr<CryptBufBase> cbb;
   std::mbstate_t state{};
-  std::array<CryptOstrBuf::char_type, OUTPUT_BUFFER_SIZE> buffer;
+  std::array<CryptOstrBuf::char_type, OUTPUT_BUFFER_SIZE> buffer{};
   CryptOstrBuf::pos_type pos = 0;
 };
 
@@ -552,14 +552,14 @@ public:
       if (c == '=') { // padding
         switch (b64Cnt) {
           case 3:
-            *it++ = static_cast<u_char>(b64Value >> 10);
-            *it++ = static_cast<u_char>((b64Value >> 2) & 0xff);
+            *it++ = static_cast<char>(static_cast<uint8_t>(b64Value >> 10));
+            *it++ = static_cast<char>(static_cast<uint8_t>(b64Value >> 2) & 0xff);
             __attribute__ ((fallthrough));
           case 100:
             b64Cnt = 999; // Wenn noch ein = kommt -> fehler
             break;
           case 2:
-            *it++ = static_cast<u_char>(b64Value >> 4);
+            *it++ = static_cast<char>(static_cast<uint8_t>(b64Value >> 4));
             b64Cnt = 100; // es darf noch 1 = kommen
             break;
           case 1:
@@ -583,6 +583,7 @@ public:
     }
   }
 
+  // -1 eof, 0 warten, > o verfügbare Anzahl
   std::streamsize canRead() const {
     CSBLOG(LM_DEBUG, "canRead");
     if (readLimit == 0)
@@ -602,7 +603,7 @@ public:
           readLimit -= sr;
         s = inStb->rdbuf()->in_avail();
         if (s < 0)
-          return 1;
+          return 1; // TODO 
         if (s == 0)
           break;
       }
@@ -757,7 +758,7 @@ public:
     }
   }
 
-  using Traits = std::char_traits<CryptBufBase::char_type>;
+  //using Traits = std::char_traits<CryptBufBase::char_type>;
 
   std::ostream *outStb = nullptr;
   std::istream *inStb = nullptr;
@@ -800,7 +801,7 @@ std::streamsize CryptBufBase::showmanyc() {
 
 CryptBufBase::int_type CryptBufBase::underflow() {
   TRACE("");
-  size_t sz = data->doRead(data->buffer.data(), data->buffer.size());
+  size_t sz = data->doRead(data->buffer.data(), static_cast<int>(data->buffer.size()));
   Base::setg(data->buffer.data(), data->buffer.data(), data->buffer.data() + sz);
 //  std::cout << "GC2 = " << sz << "  ";
   if (not sz)
@@ -921,7 +922,7 @@ Base64IstBuf::int_type Base64IstBuf::underflow() {
   if (inStb.get(c).eof())
     return Traits::eof();
   if (c == '=' or from_base64(c) >= 0) {
-    ch = char(c);
+    ch = static_cast<char>(c);
     Base::setg(&ch, &ch, &ch + 1);
     return Traits::to_int_type(ch);
   }
@@ -940,7 +941,7 @@ std::streamsize Base64IstBuf::showmanyc() {
 
 class BinaryIstrBufData {
 public:
-  BinaryIstrBufData(CryptIstrBufData *cid, size_t len) :
+  BinaryIstrBufData(const CryptIstrBufData *cid, size_t len) :
       binaryLength(static_cast<std::streamsize>(len)), inStb(cid->inStb), cbb(cid->cbb.get()) { }
 
   ~BinaryIstrBufData() = default;
@@ -998,7 +999,7 @@ public:
   std::streamsize binaryLength;
   std::istream &inStb;
   CryptBufBase *cbb;
-  std::array<BinaryIstBuf::char_type, INPUT_BUFFER_SIZE> buffer;
+  std::array<BinaryIstBuf::char_type, INPUT_BUFFER_SIZE> buffer{};
   CryptIstrBuf::pos_type pos = 0;
 };
 
@@ -1019,7 +1020,7 @@ BinaryIstBuf::BinaryIstBuf(CryptIstrBuf &ci, size_t len) {
     } else
       ci.data->rest = nullptr;
     data->binaryLength -= sz;
-    data->pos += off_type(sz);
+    data->pos += static_cast<off_type>(sz);
   }
   Base::setg(data->buffer.data(), data->buffer.data(), data->buffer.data() + sz);
 }

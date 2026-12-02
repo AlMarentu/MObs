@@ -118,11 +118,11 @@ std::string MrpcSession::port() const
 
 void Mrpc::encrypt()
 {
-  std::vector<u_char> iv;
   if (not session)
     throw std::runtime_error("session missing");
   if (writer.cryptingLevel() == 0)
   {
+    std::vector<u_char> iv;
     iv.resize(mobs::CryptBufAes::iv_size());
     mobs::CryptBufAes::getRand(iv);
     writer.startEncrypt(new mobs::CryptBufAes(session->sessionKey, iv, "", true));
@@ -260,7 +260,7 @@ void Mrpc::receiveSessionKey(const std::vector<u_char> &cipher, const std::strin
 {
   std::vector<u_char> sessInhalt;
   mobs::decryptPrivateRsa(cipher, sessInhalt, privkey, passwd);
-  std::string buf((char *)&sessInhalt[0], sessInhalt.size());
+  std::string buf(reinterpret_cast<char *>(sessInhalt.data()), sessInhalt.size());
   MrpcSessionLoginResult result;
   mobs::string2Obj(buf, result, mobs::ConvObjFromStr());
   if (not session)
@@ -279,7 +279,7 @@ std::string Mrpc::receiveLogin(const std::vector<u_char> &cipher, const std::str
 {
   std::vector<u_char> sessInhalt;
   mobs::decryptPrivateRsa(cipher, sessInhalt, privkey, passwd);
-  std::string buf((char *)&sessInhalt[0], sessInhalt.size());
+  std::string buf(reinterpret_cast<char *>(sessInhalt.data()), sessInhalt.size());
   MrpcSessionLoginData data;
   mobs::string2Obj(buf, data, mobs::ConvObjFromStr());
   login = data.login();
@@ -410,17 +410,17 @@ bool Mrpc::parseServer()
       if (auto *sess = dynamic_cast<MrpcSessionReturnError *>(resultObj.get())) {  // sollte der Server eigentlich nie bekommen
         LOG(LM_ERROR, "SESSIONERROR (ignored) " << sess->error.toStr(mobs::ConvObjToString()));
       }
-      else if (auto *sess = dynamic_cast<MrpcSessionLogin *>(resultObj.get())) {
+      else if (auto *session_login = dynamic_cast<MrpcSessionLogin *>(resultObj.get())) {
         LOG(LM_DEBUG, "LOGIN ");
         std::string info;
         std::string key;
         MrpcSessionLogin answer;
         try {
-          key = loginReceived(sess->cipher(), info);
+          key = loginReceived(session_login->cipher(), info);
           if (not key.empty()) {
             if (not session)
               throw std::runtime_error("session missing");
-            if (sess->dontKeep())
+            if (session_login->dontKeep())
               session->sessionReuseTime = 0;
             answer.cipher(generateSessionKey(key));
           }
@@ -444,15 +444,15 @@ bool Mrpc::parseServer()
         xmlOut(answer);
         writer.sync();
       }
-      else if (auto *sess = dynamic_cast<MrpcSessionUse *>(resultObj.get())) {
+      else if (auto *session_use = dynamic_cast<MrpcSessionUse *>(resultObj.get())) {
         std::string info;
         try {
-          LOG(LM_INFO, "REUSE " << sess->id());
-          if (sess->info.isNull()) {
+          LOG(LM_INFO, "REUSE " << session_use->id());
+          if (session_use->info.isNull()) {
             info = "need mantra";
             THROW("info is mandatory for reuse");
           }
-          if (not reconnectReceived(sess->id(), info))
+          if (not reconnectReceived(session_use->id(), info))
             THROW("reconnect failed");
           if (not session or not session->sessionId or session->sessionKey.empty())
             THROW("session invalid");
@@ -460,7 +460,7 @@ bool Mrpc::parseServer()
             info = "session key expired";
             THROW("session key expired");
           }
-          std::stringstream ss(sess->info());
+          std::stringstream ss(session_use->info());
           mobs::CryptIstrBuf streambuf(ss, new mobs::CryptBufAes(session->sessionKey));
           std::wistream xStrIn(&streambuf);
           xStrIn.exceptions(std::ios::badbit);
@@ -475,7 +475,7 @@ bool Mrpc::parseServer()
           LOG(LM_DEBUG, "Connection reestablished ID " << session->sessionId);
           state = connected;
           setMaxElementSize(256 * 1024 * 1024);
-          if (sess->verify()) {
+          if (session_use->verify()) {
             MrpcSessionTestConnection answer;
             answer.info("hello again");
             sendSingle(answer);
@@ -487,7 +487,7 @@ bool Mrpc::parseServer()
           eanswer.error(STRSTR("PLS_RELOG " << info));
           xmlOut(eanswer); // Achtung: unverschlüsselt
           writer.sync();
-          if (not sess->verify())
+          if (not session_use->verify())
             throw std::runtime_error("reconnect failed");
         }
         resultObj = nullptr;
@@ -497,7 +497,7 @@ bool Mrpc::parseServer()
         std::string info;
         try {
           getPupKeyReceived(key, info);
-        } catch (std::exception &e) {
+        } catch (std::exception &) {
           info = "action failed";
           key.clear();
         }
@@ -681,14 +681,14 @@ bool Mrpc::waitForConnected(const std::string &keyId, const std::string &softwar
         xmlOut(msg);
         writer.sync();
         state = connectingClient;
-      } else if (auto *sess = dynamic_cast<MrpcSessionLogin *>(resultObj.get())) {
-        receiveSessionKey(sess->cipher(), privkey, passphrase);
+      } else if (auto *session_login = dynamic_cast<MrpcSessionLogin *>(resultObj.get())) {
+        receiveSessionKey(session_login->cipher(), privkey, passphrase);
         state = connected;
         resultObj = nullptr;
-      } else if (auto *sess = dynamic_cast<MrpcGetPublickey *>(resultObj.get())) {
+      } else if (auto *get_publickey = dynamic_cast<MrpcGetPublickey *>(resultObj.get())) {
         if (serverkey.empty())
-          serverkey = sess->pubKey();
-        session->info = sess->info();
+          serverkey = get_publickey->pubKey();
+        session->info = get_publickey->info();
         state = connectingClient;
         resultObj = nullptr;
         MrpcSessionLogin msg;

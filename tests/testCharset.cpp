@@ -42,7 +42,7 @@ public:
   MemVar(std::string, name);
 };
 
-static Person person;
+Person person;
 
 class XmlInput : public XmlReader {
 public:
@@ -50,27 +50,40 @@ public:
   XmlInput(const std::string &str, bool charsetUnknown = false) : XmlReader(str, ConvObjFromStr(), charsetUnknown) { }
 
 //  virtual void NullTag(const std::string &element) { EndTag(element); }
-  virtual void Attribute(const string &ns, const std::string &element, const std::string &attribut, const std::wstring &value) {
+  void Attribute(const string &ns, const std::string &element, const std::string &attribut, const std::wstring &value) override {
     LOG(LM_INFO, "attribute " << element << ":" << attribut << " = " << to_string(value));
   }
-  virtual void Value(const std::wstring &value) {
+
+  void Value(const std::wstring &value) override {
     LOG(LM_INFO, "value " << to_string(value));
   }
 
-  virtual void StartTag(const string &ns, const std::string &element) {
+  void StartTag(const string &ns, const std::string &element) override {
     LOG(LM_INFO, "start " << element);
     person.name("XXX");
     fill(&person);
   }
-  virtual void EndTag(const string &ns, const std::string &element, bool emptyElement) {
+
+  void EndTag(const string &ns, const std::string &element, bool emptyElement) override {
     LOG(LM_INFO, "end " << element);
   }
-  virtual void filled(ObjectBase *obj, const string &error) {
+
+  void filled(ObjectBase *obj, const string &error) override {
     LOG(LM_INFO, "filled " << obj->to_string() << (error.empty() ? " OK":" ERROR = ") << error);
   }
 
 };
 
+
+TEST(parserTest, charsetConvert) {
+  EXPECT_EQ(U"Mühle € 👍", mobs::to_u32string(u8"Mühle € 👍"));
+  EXPECT_EQ(u8"Mühle € 👍", mobs::to_string(U"Mühle € 👍"));
+  EXPECT_EQ(u"Mühle € 👍", mobs::to_u16string(u8"Mühle € 👍"));
+  EXPECT_EQ(u8"Mühle € 👍", mobs::to_string(u"Mühle € 👍"));
+  EXPECT_EQ(L"Mühle € 👍", mobs::to_wstring(u8"Mühle € 👍"));
+  EXPECT_EQ(u8"Mühle € 👍", mobs::to_string(L"Mühle € 👍"));
+  EXPECT_EQ(2, u16string(u"👍").length());
+}
 
 TEST(parserTest, charsetIso1) {
   Person p;
