@@ -603,7 +603,7 @@ public:
           readLimit -= sr;
         s = inStb->rdbuf()->in_avail();
         if (s < 0)
-          return 1; // TODO 
+          return 1;
         if (s == 0)
           break;
       }
